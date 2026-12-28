@@ -1,0 +1,45 @@
+name: snappymail-yandex-smartcaptcha-test
+x-labels: &labels
+  local.repo: non7top/snappymail-yandex-smartcaptcha
+  local.purpose: snappymail yandex-smartcaptcha plugin test
+  local.lifecycle: disposable
+
+services:
+  dovecot:
+    # accepts any user with password "pass"
+    image: dovecot/dovecot:2.3.21.1
+    labels: *labels
+    tmpfs: ["/srv/mail:mode=1777"]
+
+  web:
+    image: php:8.3-cli
+    labels: *labels
+    user: "${DOCKER_UID:?}:${DOCKER_GID:?}"
+    volumes:
+      - ${WORK:?}/snappymail:/app
+    command: ["php", "-S", "0.0.0.0:8000", "-t", "/app"]
+
+  # stands in for Yandex's validation service
+  yandex:
+    image: php:8.3-cli
+    labels: *labels
+    user: "${DOCKER_UID:?}:${DOCKER_GID:?}"
+    volumes: [".:/test:ro"]
+    command: ["php", "-S", "0.0.0.0:8000", "/test/yandex.php"]
+
+  browser:
+    image: mcp/puppeteer:latest
+    labels: *labels
+    user: "${DOCKER_UID:?}:${DOCKER_GID:?}"
+    working_dir: /project
+    environment:
+      HOME: /tmp
+    volumes:
+      - .:/test:ro
+      - ${WORK:?}/shots:/shots
+    entrypoint: ["node", "/test/test.js"]
+    depends_on: [web, yandex, dovecot]
+
+networks:
+  default:
+    labels: *labels
