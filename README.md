@@ -12,8 +12,9 @@ Unpack `yandex-smartcaptcha-X.Y.Z.tgz` from the
 [latest release](https://github.com/non7top/snappymail-yandex-smartcaptcha/releases/latest)
 into `data/_data_/_default_/plugins/`.
 
-**Set the keys before you enable the plugin: without them every login is
-rejected.** Create a captcha in Yandex Cloud, then either enter its client and
+**Without both keys the plugin does nothing, even when enabled: logins are not
+protected, and each one logs an error to the PHP error log.** Create a captcha
+in Yandex Cloud, then either enter its client and
 server keys in the plugin's settings in the admin panel, or write
 `data/_data_/_default_/configs/plugin-yandex-smartcaptcha.json`:
 
@@ -32,8 +33,8 @@ enabled_list = "yandex-smartcaptcha"
 ## Behaviour
 
 - Every password login is checked. "Remember me" sessions do not see it.
-- **It fails closed:** if Yandex cannot be reached or answers with an error,
-  nobody can log in with a password until it recovers.
+- **With keys set, it fails closed:** if Yandex cannot be reached or answers with
+  an error, nobody can log in with a password until it recovers.
 - Yandex's shield with its data processing notice stays on the login page.
 - The user's IP address is sent to Yandex. Behind a reverse proxy, make sure the
   web server passes the real address to PHP.

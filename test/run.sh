@@ -33,6 +33,11 @@ sed -i 's/Request::factory();$/&\n$http->block_private_ips = false;/' "$D/plugin
 sed -i '/^\[plugins\]/,/^\[/{s/^enable = .*/enable = On/;s/^enabled_list = .*/enabled_list = "yandex-smartcaptcha"/}' "$D/configs/application.ini"
 
 browser() { timeout 120 docker compose -f "$here/compose.yml" run --rm -T browser "$@"; }
+CONFIG="$D/configs/plugin-yandex-smartcaptcha.json"
 browser no-keys
-echo '{"plugin":{"site_key":"test-client-key","secret_key":"test-server-key"}}' > "$D/configs/plugin-yandex-smartcaptcha.json"
+echo '{"plugin":{"site_key":"test-client-key"}}' > "$CONFIG"
+browser no-keys
+compose logs web | grep 'yandex-smartcaptcha: client or server key is not set' >/dev/null
+echo "PASS missing keys are logged"
+echo '{"plugin":{"site_key":"test-client-key","secret_key":"test-server-key"}}' > "$CONFIG"
 browser keys
