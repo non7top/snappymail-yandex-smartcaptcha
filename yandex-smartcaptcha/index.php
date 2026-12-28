@@ -16,9 +16,17 @@ class YandexSmartcaptchaPlugin extends \RainLoop\Plugins\AbstractPlugin
 
 	public function Init(): void
 	{
-		$this->addJs('yandex-smartcaptcha.js');
 		$this->addHook('json.before-login', 'BeforeLogin');
-		$this->addHook('main.content-security-policy', 'ContentSecurityPolicy');
+		if ($this->hasKeys()) {
+			$this->addJs('yandex-smartcaptcha.js');
+			$this->addHook('main.content-security-policy', 'ContentSecurityPolicy');
+		}
+	}
+
+	private function hasKeys(): bool
+	{
+		return '' !== (string) $this->Config()->Get('plugin', 'site_key', '')
+			&& '' !== (string) $this->Config()->Get('plugin', 'secret_key', '');
 	}
 
 	protected function configMapping(): array
@@ -35,6 +43,13 @@ class YandexSmartcaptchaPlugin extends \RainLoop\Plugins\AbstractPlugin
 
 	public function BeforeLogin(): void
 	{
+		if (!$this->hasKeys()) {
+			$error = 'client or server key is not set, logins are NOT protected by captcha';
+			\SnappyMail\Log::error('yandex-smartcaptcha', $error);
+			// SnappyMail's own log is off by default
+			\error_log('yandex-smartcaptcha: ' . $error);
+			return;
+		}
 		if (!$this->verify((string) $this->Manager()->Actions()->GetActionParam('SmartCaptchaToken', ''))) {
 			throw new \RainLoop\Exceptions\ClientException(\RainLoop\Notifications::AuthError, null,
 				'Проверка капчи не пройдена (captcha check failed)');
@@ -45,10 +60,6 @@ class YandexSmartcaptchaPlugin extends \RainLoop\Plugins\AbstractPlugin
 	private function verify(string $token): bool
 	{
 		$secret = (string) $this->Config()->Get('plugin', 'secret_key', '');
-		if ('' === $secret) {
-			\SnappyMail\Log::warning('yandex-smartcaptcha', 'no server key is set, rejecting all logins');
-			return false;
-		}
 		if ('' === $token) {
 			return false;
 		}

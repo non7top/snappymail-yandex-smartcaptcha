@@ -57,7 +57,7 @@ async function submit(page, token) {
 	if ('no-keys' === process.argv[2]) {
 		check('no widget without keys', !await widget());
 		const data = await submit(page, 'good');
-		check('login rejected without keys', rejected(data), `(${data.code})`);
+		check('login works without captcha', !!data.Result, data.Result ? '' : JSON.stringify(data));
 	} else {
 		check('invisible widget set up', await widget());
 
