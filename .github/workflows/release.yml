@@ -1,0 +1,79 @@
+name: release
+
+on:
+  workflow_run:
+    workflows: [release-please]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to build and upload, for example v0.3.0
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  check-release-tag:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+
+      - id: tag
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          tag=${INPUT_TAG:-$(git tag --points-at HEAD | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true)}
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  release:
+    needs: check-release-tag
+    if: needs.check-release-tag.outputs.tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Package
+        env:
+          TAG: ${{ needs.check-release-tag.outputs.tag }}
+        run: scripts/package.sh "${TAG#v}"
+
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/*.tgz
+            dist/SHA256SUMS
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Sign
+        run: |
+          shopt -s nullglob
+          signed=0
+          for f in dist/*.tgz dist/SHA256SUMS; do
+            cosign sign-blob --yes --bundle "$f.cosign.bundle" "$f"
+            signed=$((signed + 1))
+          done
+          if [ "$signed" -lt 2 ]; then
+            echo "expected the archive and SHA256SUMS, signed $signed"
+            exit 1
+          fi
+
+      - name: Upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.check-release-tag.outputs.tag }}
+        run: gh release upload "$TAG" --clobber --repo "$GITHUB_REPOSITORY" dist/*
