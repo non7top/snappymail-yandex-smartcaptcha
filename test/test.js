@@ -16,7 +16,7 @@ const WIDGET = `window.smartCaptcha = {
 };
 window.onSmartCaptchaLoad();`;
 
-async function open(browser) {
+async function open(browser, path = '') {
 	const context = await browser.createBrowserContext();
 	const page = await context.newPage();
 	page.on('pageerror', e => console.log('page error:', e.message));
@@ -24,7 +24,7 @@ async function open(browser) {
 	page.on('request', r => r.url().startsWith('https://smartcaptcha.cloud.yandex.ru/captcha.js')
 		? r.respond({ contentType: 'application/javascript', body: WIDGET })
 		: r.continue());
-	await page.goto(URL, { waitUntil: 'domcontentloaded' });
+	await page.goto(URL + path,{ waitUntil: 'domcontentloaded' });
 	await page.waitForSelector('input[type=password]', { visible: true });
 	await sleep(1000);
 	return page;
@@ -49,6 +49,21 @@ async function submit(page, token) {
 	return data;
 }
 
+async function adminSubmit(page, token) {
+	await page.evaluate(t => {
+		window.token = t;
+		document.querySelector('input[name=Login]').value = '';
+		document.querySelector('input[type=password]').value = '';
+	}, token);
+	await page.type('input[name=Login]', 'admin');
+	await page.type('input[type=password]', 'adminpass');
+	const response = page.waitForResponse(r => (r.request().postData() || '').includes('AdminLogin'), { timeout: 20000 });
+	await page.keyboard.press('Enter');
+	const data = await (await response).json();
+	await sleep(1500);
+	return data;
+}
+
 (async () => {
 	const browser = await puppeteer.launch({ headless: true, args: ['--no-sandbox'] });
 	const page = await open(browser);
@@ -58,6 +73,9 @@ async function submit(page, token) {
 		check('no widget without keys', !await widget());
 		const data = await submit(page, 'good');
 		check('login works without captcha', !!data.Result, data.Result ? '' : JSON.stringify(data));
+		const admin = await open(browser, '?admin');
+		const adminData = await adminSubmit(admin, '');
+		check('admin login works without captcha', !!adminData.Result, `(${adminData.code})`);
 	} else {
 		check('invisible widget set up', await widget());
 
@@ -84,6 +102,13 @@ async function submit(page, token) {
 
 		const data = await submit(page, 'good');
 		check('login accepted with a good token', !!data.Result, data.Result ? '' : JSON.stringify(data));
+
+		const admin = await open(browser, '?admin');
+		check('invisible widget on the admin login', await admin.evaluate(() => true === window.widget?.invisible));
+		const bad = await adminSubmit(admin, 'bad');
+		check('admin login rejected with a wrong token', rejected(bad), `(${bad.code})`);
+		const good = await adminSubmit(admin, 'good');
+		check('admin login accepted with a good token', !!good.Result, `(${good.code})`);
 	}
 
 	await browser.close();

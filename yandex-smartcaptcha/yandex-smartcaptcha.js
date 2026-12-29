@@ -5,10 +5,12 @@
 	}
 
 	addEventListener('rl-view-model', e => {
-		if ('Login' !== e.detail?.viewModelTemplateID) {
+		const view = e.detail?.viewModelTemplateID;
+		if ('Login' !== view && 'AdminLogin' !== view) {
 			return;
 		}
-		const sitekey = rl.pluginSettingsGet('yandex-smartcaptcha', 'site_key'),
+		const action = 'Login' === view ? 'sm-user-login' : 'sm-admin-login',
+			sitekey = rl.pluginSettingsGet('yandex-smartcaptcha', 'site_key'),
 			form = e.detail.viewModelDom.querySelector('form');
 		if (!sitekey || !form) {
 			return;
@@ -36,7 +38,7 @@
 		document.head.append(script);
 
 		// the first submit asks for a token, whose arrival submits again
-		addEventListener('sm-user-login', event => {
+		addEventListener(action, event => {
 			if (!token && null !== widget) {
 				event.preventDefault();
 				window.smartCaptcha.execute(widget);
@@ -48,7 +50,7 @@
 			}
 		});
 
-		addEventListener('sm-user-login-response', event =>
+		addEventListener(action + '-response', event =>
 			event.detail.error && null !== widget && window.smartCaptcha.reset(widget));
 	});
 })(window.rl);

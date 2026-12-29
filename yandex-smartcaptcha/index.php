@@ -17,8 +17,10 @@ class YandexSmartcaptchaPlugin extends \RainLoop\Plugins\AbstractPlugin
 	public function Init(): void
 	{
 		$this->addHook('json.before-login', 'BeforeLogin');
+		$this->addHook('json.before-adminlogin', 'BeforeLogin');
 		if ($this->hasKeys()) {
 			$this->addJs('yandex-smartcaptcha.js');
+			$this->addJs('yandex-smartcaptcha.js', true);
 			$this->addHook('main.content-security-policy', 'ContentSecurityPolicy');
 		}
 	}
