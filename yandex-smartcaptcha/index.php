@@ -4,7 +4,7 @@ class YandexSmartcaptchaPlugin extends \RainLoop\Plugins\AbstractPlugin
 {
 	const
 		NAME        = 'Yandex SmartCaptcha',
-		VERSION     = '0.1.0', // x-release-please-version
+		VERSION     = '0.2.0', // x-release-please-version
 		AUTHOR      = 'non7top',
 		URL         = 'https://github.com/non7top/snappymail-yandex-smartcaptcha',
 		LICENSE     = 'Apache-2.0',
