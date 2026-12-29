@@ -32,7 +32,10 @@ enabled_list = "yandex-smartcaptcha"
 
 ## Behaviour
 
-- Every password login is checked. "Remember me" sessions do not see it.
+- Every password login is checked, the admin panel's (`/?admin`) included.
+  "Remember me" sessions do not see it.
+- A wrong key locks you out of the admin panel too: fix it in the config file, or
+  set `enable = Off` in `application.ini`.
 - **With keys set, it fails closed:** if Yandex cannot be reached or answers with
   an error, nobody can log in with a password until it recovers.
 - Yandex's shield with its data processing notice stays on the login page.

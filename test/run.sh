@@ -32,6 +32,9 @@ sed -i "s#https://smartcaptcha.cloud.yandex.ru/validate#http://yandex:8000/valid
 sed -i 's/Request::factory();$/&\n$http->block_private_ips = false;/' "$D/plugins/yandex-smartcaptcha/index.php"
 sed -i '/^\[plugins\]/,/^\[/{s/^enable = .*/enable = On/;s/^enabled_list = .*/enabled_list = "yandex-smartcaptcha"/}' "$D/configs/application.ini"
 
+hash=$(compose exec -T web php -r 'echo password_hash("adminpass", PASSWORD_DEFAULT);')
+sed -i "s|^admin_password = .*|admin_password = \"$hash\"|" "$D/configs/application.ini"
+
 browser() { timeout 120 docker compose -f "$here/compose.yml" run --rm -T browser "$@"; }
 CONFIG="$D/configs/plugin-yandex-smartcaptcha.json"
 browser no-keys
