@@ -10,19 +10,26 @@ class YandexSmartcaptchaPlugin extends \RainLoop\Plugins\AbstractPlugin
 		LICENSE     = 'Apache-2.0',
 		REQUIRED    = '2.36.0',
 		CATEGORY    = 'Security',
-		DESCRIPTION = 'Require Yandex SmartCaptcha on every password login.';
+		DESCRIPTION = 'Require Yandex SmartCaptcha on user and admin password logins.';
 
 	const VERIFY_URL = 'https://smartcaptcha.cloud.yandex.ru/validate';
 
 	public function Init(): void
 	{
-		$this->addHook('json.before-login', 'BeforeLogin');
-		$this->addHook('json.before-adminlogin', 'BeforeLogin');
-		if ($this->hasKeys()) {
-			$this->addJs('yandex-smartcaptcha.js');
-			$this->addJs('yandex-smartcaptcha.js', true);
+		$user = $this->isOn('user_login');
+		$admin = $this->isOn('admin_login');
+		$user && $this->addHook('json.before-login', 'BeforeLogin');
+		$admin && $this->addHook('json.before-adminlogin', 'BeforeLogin');
+		if (($user || $admin) && $this->hasKeys()) {
+			$user && $this->addJs('yandex-smartcaptcha.js');
+			$admin && $this->addJs('yandex-smartcaptcha.js', true);
 			$this->addHook('main.content-security-policy', 'ContentSecurityPolicy');
 		}
+	}
+
+	private function isOn(string $name): bool
+	{
+		return (bool) $this->Config()->Get('plugin', $name, false);
 	}
 
 	private function hasKeys(): bool
@@ -39,8 +46,23 @@ class YandexSmartcaptchaPlugin extends \RainLoop\Plugins\AbstractPlugin
 				->SetDefaultValue(''),
 			\RainLoop\Plugins\Property::NewInstance('secret_key')->SetLabel('Server key')
 				->SetType(\RainLoop\Enumerations\PluginPropertyType::PASSWORD)
-				->SetDefaultValue('')
+				->SetDefaultValue(''),
+			$this->loginSection('User login', 'user'),
+			$this->loginSection('Admin login', 'admin')
 		);
+	}
+
+	private function loginSection(string $label, string $prefix): \RainLoop\Plugins\PropertyCollection
+	{
+		$section = new \RainLoop\Plugins\PropertyCollection($label);
+		$section[] = \RainLoop\Plugins\Property::NewInstance($prefix . '_login')->SetLabel('Require captcha')
+			->SetType(\RainLoop\Enumerations\PluginPropertyType::BOOL)
+			->SetDefaultValue(false);
+		$section[] = \RainLoop\Plugins\Property::NewInstance($prefix . '_invisible')->SetLabel('Invisible (no checkbox)')
+			->SetType(\RainLoop\Enumerations\PluginPropertyType::BOOL)
+			->SetAllowedInJs(true)
+			->SetDefaultValue(false);
+		return $section;
 	}
 
 	public function BeforeLogin(): void

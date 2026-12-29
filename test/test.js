@@ -11,6 +11,7 @@ const check = (name, ok, extra = '') => {
 // stands in for Yandex's widget script; the token is whatever the test puts in window.token
 const WIDGET = `window.smartCaptcha = {
 	render: (el, params) => { window.widget = params; return 1; },
+	tick: () => window.widget.callback(window.token),
 	execute: () => { window.runs = (window.runs || 0) + 1; window.token && window.widget.callback(window.token); },
 	reset: () => { window.resets = (window.resets || 0) + 1; }
 };
@@ -36,6 +37,7 @@ const rejected = data => !data.Result && 102 === data.code && /captcha/.test(dat
 async function submit(page, token) {
 	await page.evaluate(t => {
 		window.token = t;
+		t && false === window.widget?.invisible && window.smartCaptcha.tick();
 		document.querySelector('input[name=Email]').value = '';
 		document.querySelector('input[type=password]').value = '';
 	}, token);
@@ -52,6 +54,7 @@ async function submit(page, token) {
 async function adminSubmit(page, token) {
 	await page.evaluate(t => {
 		window.token = t;
+		t && false === window.widget?.invisible && window.smartCaptcha.tick();
 		document.querySelector('input[name=Login]').value = '';
 		document.querySelector('input[type=password]').value = '';
 	}, token);
@@ -67,17 +70,64 @@ async function adminSubmit(page, token) {
 (async () => {
 	const browser = await puppeteer.launch({ headless: true, args: ['--no-sandbox'] });
 	const page = await open(browser);
-	const widget = () => page.evaluate(() => 'test-client-key' === window.widget?.sitekey && window.widget.invisible);
+	const widget = (p = page) => p.evaluate(() => 'test-client-key' === window.widget?.sitekey);
+	const invisible = (p = page) => p.evaluate(() => window.widget?.invisible);
+	const mode = process.argv[2];
 
-	if ('no-keys' === process.argv[2]) {
-		check('no widget without keys', !await widget());
+	if ('off' === mode) {
+		check('no widget with the options off', !await widget());
 		const data = await submit(page, 'good');
 		check('login works without captcha', !!data.Result, data.Result ? '' : JSON.stringify(data));
 		const admin = await open(browser, '?admin');
 		const adminData = await adminSubmit(admin, '');
 		check('admin login works without captcha', !!adminData.Result, `(${adminData.code})`);
+	} else if ('admin-only' === mode) {
+		check('no widget on the user login with its option off', !await widget());
+		const data = await submit(page, '');
+		check('user login works without captcha', !!data.Result, data.Result ? '' : JSON.stringify(data));
+
+		const admin = await open(browser, '?admin');
+		check('invisible widget on the admin login', await widget(admin) && true === await invisible(admin));
+		const bad = await adminSubmit(admin, 'bad');
+		check('admin login rejected with a wrong token', rejected(bad), `(${bad.code})`);
+		const good = await adminSubmit(admin, 'good');
+		check('admin login accepted with a good token', !!good.Result, `(${good.code})`);
+
+		await admin.evaluate(() => location.hash = '#/packages');
+		await admin.waitForSelector('.package-configure', { visible: true });
+		await admin.click('.package-configure');
+		await admin.waitForSelector('summary.legend', { visible: true });
+		const sections = await admin.evaluate(() => [...document.querySelectorAll('summary.legend')]
+			.map(s => s.textContent + ':' + [...s.parentNode.querySelectorAll('input[type=checkbox]')]
+				.map(i => +i.checked).join('')));
+		check('two sections of two checkboxes', 'User login:00,Admin login:11' === sections.join(), sections.join());
+		await admin.screenshot({ path: '/shots/settings.png' });
+		// tick "User login: invisible" and save, run.sh checks the file
+		await admin.evaluate(() => document.querySelectorAll('summary.legend')[0].parentNode
+			.querySelectorAll('input[type=checkbox]')[1].click());
+		const saved = admin.waitForResponse(r => (r.request().postData() || '').includes('AdminPluginSettingsUpdate'));
+		await admin.evaluate(() => [...document.querySelectorAll('a.btn')]
+			.find(a => a.offsetParent && 'GLOBAL/SAVE' === a.dataset.i18n).click());
+		check('settings saved', !!(await (await saved).json()).Result);
+	} else if ('visible' === mode) {
+		check('checkbox widget set up', await widget() && false === await invisible());
+		const unticked = await submit(page, '');
+		check('login rejected with the box unticked', rejected(unticked), `(${unticked.code})`);
+
+		let sent = 0;
+		page.on('request', r => (r.postData() || '').includes('"Login"') && ++sent);
+		await page.evaluate(() => { window.token = 'good'; window.smartCaptcha.tick(); });
+		await sleep(1000);
+		check('ticking the box does not submit', 0 === sent);
+		const data = await submit(page, 'good');
+		check('login accepted with the box ticked', !!data.Result, data.Result ? '' : JSON.stringify(data));
+
+		const admin = await open(browser, '?admin');
+		check('no widget on the admin login with its option off', !await widget(admin));
+		const adminData = await adminSubmit(admin, '');
+		check('admin login works without captcha', !!adminData.Result, `(${adminData.code})`);
 	} else {
-		check('invisible widget set up', await widget());
+		check('invisible widget set up', await widget() && true === await invisible());
 
 		let sent = 0;
 		page.on('request', r => (r.postData() || '').includes('"Login"') && ++sent);
@@ -104,7 +154,7 @@ async function adminSubmit(page, token) {
 		check('login accepted with a good token', !!data.Result, data.Result ? '' : JSON.stringify(data));
 
 		const admin = await open(browser, '?admin');
-		check('invisible widget on the admin login', await admin.evaluate(() => true === window.widget?.invisible));
+		check('checkbox widget on the admin login', await widget(admin) && false === await invisible(admin));
 		const bad = await adminSubmit(admin, 'bad');
 		check('admin login rejected with a wrong token', rejected(bad), `(${bad.code})`);
 		const good = await adminSubmit(admin, 'good');
