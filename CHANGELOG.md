@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.3.0](https://github.com/non7top/snappymail-yandex-smartcaptcha/compare/v0.2.0...v0.3.0) (2026-12-29)
+
+
+### ⚠ BREAKING CHANGES
+
+* make user and admin captcha optional and off by default, with a checkbox or invisible widget for each
+
+### Features
+
+* make user and admin captcha optional and off by default, with a checkbox or invisible widget for each ([cc47d05](https://github.com/non7top/snappymail-yandex-smartcaptcha/commit/cc47d05679bae25dbb48bda2f611335694edd2fd))
+* require captcha on the admin panel login ([98a3882](https://github.com/non7top/snappymail-yandex-smartcaptcha/commit/98a38826545a9fd6dc416d77210b1dee19112e2a))
+* require captcha on the admin panel login ([1429903](https://github.com/non7top/snappymail-yandex-smartcaptcha/commit/142990351cde06f56e4ab0866c1c69c8fc3323d9))
+
 ## [0.2.0](https://github.com/non7top/snappymail-yandex-smartcaptcha/compare/v0.1.0...v0.2.0) (2026-12-28)
 
 
