@@ -37,10 +37,23 @@ sed -i "s|^admin_password = .*|admin_password = \"$hash\"|" "$D/configs/applicat
 
 browser() { timeout 120 docker compose -f "$here/compose.yml" run --rm -T browser "$@"; }
 CONFIG="$D/configs/plugin-yandex-smartcaptcha.json"
-browser no-keys
-echo '{"plugin":{"site_key":"test-client-key"}}' > "$CONFIG"
-browser no-keys
+configure() { echo "{\"plugin\":{$1}}" > "$CONFIG"; }
+KEYS='"site_key":"test-client-key","secret_key":"test-server-key"'
+BOTH='"user_login":true,"admin_login":true'
+browser off
+configure "$KEYS"
+browser off
+configure "\"site_key\":\"test-client-key\",$BOTH"
+browser off
 compose logs web | grep 'yandex-smartcaptcha: client or server key is not set' >/dev/null
 echo "PASS missing keys are logged"
-echo '{"plugin":{"site_key":"test-client-key","secret_key":"test-server-key"}}' > "$CONFIG"
+configure "$KEYS,$BOTH,\"user_invisible\":true"
 browser keys
+configure "$KEYS,\"admin_login\":true,\"admin_invisible\":true"
+browser admin-only
+grep -Eq '"user_invisible": *true' "$CONFIG"
+grep -Eq '"user_login": *false' "$CONFIG"
+grep -q 'test-server-key' "$CONFIG"
+echo "PASS settings are written to the config"
+configure "$KEYS,\"user_login\":true"
+browser visible

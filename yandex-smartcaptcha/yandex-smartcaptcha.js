@@ -1,4 +1,4 @@
-// Runs an invisible Yandex SmartCaptcha on login: a puzzle appears only for suspicious visitors.
+// Runs Yandex SmartCaptcha on login: a checkbox, or invisible with a puzzle only for suspicious visitors.
 (rl => {
 	if (!rl) {
 		return;
@@ -11,6 +11,7 @@
 		}
 		const action = 'Login' === view ? 'sm-user-login' : 'sm-admin-login',
 			sitekey = rl.pluginSettingsGet('yandex-smartcaptcha', 'site_key'),
+			invisible = !!rl.pluginSettingsGet('yandex-smartcaptcha', 'Login' === view ? 'user_invisible' : 'admin_invisible'),
 			form = e.detail.viewModelDom.querySelector('form');
 		if (!sitekey || !form) {
 			return;
@@ -24,12 +25,12 @@
 		window.onSmartCaptchaLoad = () => {
 			widget = window.smartCaptcha.render(container, {
 				sitekey,
-				invisible: true,
+				invisible,
 				hl: (document.documentElement.lang || 'ru').slice(0, 2),
 				callback: result => {
 					token = result;
 					// SnappyMail logs in from the button's click, which must not nest in the first one
-					result && setTimeout(() => form.querySelector('.buttonLogin').click());
+					invisible && result && setTimeout(() => form.querySelector('.buttonLogin').click());
 				}
 			});
 		};
@@ -37,13 +38,13 @@
 		script.src = 'https://smartcaptcha.cloud.yandex.ru/captcha.js?render=onload&onload=onSmartCaptchaLoad';
 		document.head.append(script);
 
-		// the first submit asks for a token, whose arrival submits again
+		// invisible: the first submit asks for a token, whose arrival submits again
 		addEventListener(action, event => {
-			if (!token && null !== widget) {
+			if (invisible && !token && null !== widget) {
 				event.preventDefault();
 				window.smartCaptcha.execute(widget);
 			} else {
-				// without a widget the server rejects the login and the form says why
+				// without a token the server rejects the login and the form says why
 				event.detail.set('SmartCaptchaToken', token);
 				// a token works once
 				token = '';
